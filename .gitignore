@@ -8,6 +8,10 @@ backend/.env
 *.local
 
 # Compiled binaries & build artifacts
+dist/
+frontend/dist/
+.vercel/
+frontend/.vercel/
 *.exe
 *.dll
 *.so

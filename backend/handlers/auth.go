@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +29,9 @@ type tokenPayload struct {
 
 // GenerateSecret
 func generateSecret() []byte {
+	if envSecret := os.Getenv("AUTH_SECRET"); envSecret != "" {
+		return []byte(envSecret)
+	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return []byte("demobank-fallback-session-secret-key")

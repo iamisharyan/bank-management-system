@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Landmark, Lock, BadgeCheck, Eye, EyeOff, ArrowRight, ShieldCheck, KeyRound } from 'lucide-react'
+import { apiUrl } from '../api'
 
 export default function LoginView({ authStatus, onAuthenticated }) {
   const [mode, setMode] = useState(authStatus?.needs_setup ? 'setup' : 'login')
@@ -48,7 +49,7 @@ export default function LoginView({ authStatus, onAuthenticated }) {
     setError('')
     setLoading(true)
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(loginForm),
@@ -76,7 +77,7 @@ export default function LoginView({ authStatus, onAuthenticated }) {
     setError('')
     setLoading(true)
     try {
-      const res = await fetch('/api/auth/setup', {
+      const res = await fetch(apiUrl('/api/auth/setup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -103,7 +104,7 @@ export default function LoginView({ authStatus, onAuthenticated }) {
     }
     setLoading(true)
     try {
-      const res = await fetch('/api/auth/init-password', {
+      const res = await fetch(apiUrl('/api/auth/init-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

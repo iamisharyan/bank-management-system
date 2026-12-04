@@ -25,12 +25,12 @@ func LoadConfig() *Config {
 	}
 
 	return &Config{
-		DBUser:     getEnv("DB_USER", "root"),
-		DBPassword: getEnv("DB_PASSWORD", ""),
-		DBHost:     getEnv("DB_HOST", "127.0.0.1"),
-		DBPort:     getEnv("DB_PORT", "3306"),
-		DBName:     getEnv("DB_NAME", "bank_management_db"),
-		ServerPort: getEnv("SERVER_PORT", "8080"),
+		DBUser:     getEnvMulti([]string{"DB_USER", "MYSQLUSER"}, "root"),
+		DBPassword: getEnvMulti([]string{"DB_PASSWORD", "MYSQLPASSWORD", "MYSQL_ROOT_PASSWORD"}, ""),
+		DBHost:     getEnvMulti([]string{"DB_HOST", "MYSQLHOST"}, "127.0.0.1"),
+		DBPort:     getEnvMulti([]string{"DB_PORT", "MYSQLPORT"}, "3306"),
+		DBName:     getEnvMulti([]string{"DB_NAME", "MYSQLDATABASE", "MYSQL_DATABASE"}, "bank_management_db"),
+		ServerPort: getEnvMulti([]string{"PORT", "SERVER_PORT"}, "8080"),
 	}
 }
 
@@ -54,11 +54,12 @@ func (c *Config) GetRootDSN() string {
 		c.DBUser, c.DBPassword, c.DBHost, c.DBPort)
 }
 
-// GetEnv
-func getEnv(key, defaultVal string) string {
-	val := os.Getenv(key)
-	if val == "" {
-		return defaultVal
+// GetEnvMulti
+func getEnvMulti(keys []string, defaultVal string) string {
+	for _, key := range keys {
+		if val := os.Getenv(key); val != "" {
+			return val
+		}
 	}
-	return val
+	return defaultVal
 }

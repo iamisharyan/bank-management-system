@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import LoginView from './components/LoginView'
 import DashboardOverview from './components/DashboardOverview'
+import { apiUrl } from './api'
 
 const TOKEN_STORAGE_KEY = 'demobank_employee_token'
 
@@ -92,7 +93,7 @@ export default function App() {
 
   const refreshAuthStatus = async () => {
     try {
-      const res = await fetch('/api/auth/status')
+      const res = await fetch(apiUrl('/api/auth/status'))
       if (res.ok) {
         const statusData = await res.json()
         setAuthStatus(statusData)
@@ -124,7 +125,7 @@ export default function App() {
         ...(options.headers || {}),
         ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
       }
-      const res = await fetch(url, { ...options, headers })
+      const res = await fetch(apiUrl(url), { ...options, headers })
       const data = await res.json()
       if (res.status === 401) {
         clearSession()
@@ -199,7 +200,7 @@ export default function App() {
 
   const handleLogout = async () => {
     if (token) {
-      await fetch('/api/auth/logout', {
+      await fetch(apiUrl('/api/auth/logout'), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       }).catch(() => {})
@@ -219,7 +220,7 @@ export default function App() {
       const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY)
       if (savedToken) {
         try {
-          const res = await fetch('/api/auth/me', {
+          const res = await fetch(apiUrl('/api/auth/me'), {
             headers: { Authorization: `Bearer ${savedToken}` },
           })
           if (res.ok) {
