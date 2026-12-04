@@ -135,32 +135,43 @@ func (h *BankHandler) AuthStatus(c echo.Context) error {
 	_ = h.DB.QueryRow("SELECT COUNT(*) FROM branches").Scan(&branchCount)
 	_ = h.DB.QueryRow("SELECT COUNT(*) FROM employees WHERE password_hash != ''").Scan(&pwCount)
 
+	branches := []models.PublicBranch{}
+	rows, err := h.DB.Query("SELECT branch_id, branch_code, branch_name FROM branches ORDER BY branch_id ASC")
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var b models.PublicBranch
+			if scanErr := rows.Scan(&b.BranchID, &b.BranchCode, &b.BranchName); scanErr == nil {
+				branches = append(branches, b)
+			}
+		}
+	}
+
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"needs_setup":         empCount == 0,
 		"employee_count":      empCount,
 		"branch_count":        branchCount,
 		"needs_password_init": empCount > 0 && pwCount == 0,
+		"branches":            branches,
 	})
 }
 
-// SetupAdmin
-func (h *BankHandler) SetupAdmin(c echo.Context) error {
-	var empCount int
-	_ = h.DB.QueryRow("SELECT COUNT(*) FROM employees").Scan(&empCount)
-	if empCount > 0 {
-		return c.JSON(http.StatusForbidden, map[string]string{"error": "Initial employee already exists. Please sign in."})
-	}
-
-	var req models.SetupEmployeeRequest
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid setup payload"})
-	}
-
+// CreateSelfEmployee
+func (h *BankHandler) createSelfEmployee(c echo.Context, req models.SetupEmployeeRequest, defaultRole string) error {
 	if strings.TrimSpace(req.FirstName) == "" || strings.TrimSpace(req.LastName) == "" || strings.TrimSpace(req.Email) == "" {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "First name, last name, and email are required"})
 	}
 	if len(req.Password) < 4 {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Password must be at least 4 characters"})
+	}
+
+	role := strings.ToUpper(strings.TrimSpace(req.Role))
+	switch role {
+	case "MANAGER", "TELLER", "LOAN_OFFICER", "AUDITOR":
+	case "":
+		role = defaultRole
+	default:
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Role must be MANAGER, TELLER, LOAN_OFFICER, or AUDITOR"})
 	}
 
 	tx, err := h.DB.Begin()
@@ -170,49 +181,60 @@ func (h *BankHandler) SetupAdmin(c echo.Context) error {
 	defer tx.Rollback()
 
 	var branchID int
-	err = tx.QueryRow("SELECT branch_id FROM branches ORDER BY branch_id ASC LIMIT 1").Scan(&branchID)
-	if err == sql.ErrNoRows {
-		bCode := strings.ToUpper(strings.TrimSpace(req.BranchCode))
-		if bCode == "" {
-			bCode = "BR001"
+	if req.BranchID > 0 {
+		err = tx.QueryRow("SELECT branch_id FROM branches WHERE branch_id = ?", req.BranchID).Scan(&branchID)
+		if err == sql.ErrNoRows {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "Selected branch not found"})
+		} else if err != nil {
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to verify branch"})
 		}
-		bName := strings.TrimSpace(req.BranchName)
-		if bName == "" {
-			bName = "Main HQ Branch"
-		}
-		bCity := strings.TrimSpace(req.City)
-		if bCity == "" {
-			bCity = "New York"
-		}
-		bAddr := strings.TrimSpace(req.Address)
-		if bAddr == "" {
-			bAddr = "100 Financial Plaza"
-		}
-		bPhone := strings.TrimSpace(req.Phone)
-		if bPhone == "" {
-			bPhone = "555-0100"
-		}
+	} else {
+		err = tx.QueryRow("SELECT branch_id FROM branches ORDER BY branch_id ASC LIMIT 1").Scan(&branchID)
+		if err == sql.ErrNoRows {
+			bCode := strings.ToUpper(strings.TrimSpace(req.BranchCode))
+			if bCode == "" {
+				bCode = "BR001"
+			}
+			bName := strings.TrimSpace(req.BranchName)
+			if bName == "" {
+				bName = "Main HQ Branch"
+			}
+			bCity := strings.TrimSpace(req.City)
+			if bCity == "" {
+				bCity = "New York"
+			}
+			bAddr := strings.TrimSpace(req.Address)
+			if bAddr == "" {
+				bAddr = "100 Financial Plaza"
+			}
+			bPhone := strings.TrimSpace(req.Phone)
+			if bPhone == "" {
+				bPhone = "555-0100"
+			}
 
-		res, err := tx.Exec(`
-			INSERT INTO branches (branch_code, branch_name, city, address, phone)
-			VALUES (?, ?, ?, ?, ?)
-		`, bCode, bName, bCity, bAddr, bPhone)
-		if err != nil {
-			return c.JSON(http.StatusConflict, map[string]string{"error": "Failed to create initial branch: " + err.Error()})
+			res, execErr := tx.Exec(`
+				INSERT INTO branches (branch_code, branch_name, city, address, phone)
+				VALUES (?, ?, ?, ?, ?)
+			`, bCode, bName, bCity, bAddr, bPhone)
+			if execErr != nil {
+				return c.JSON(http.StatusConflict, map[string]string{"error": "Failed to create initial branch: " + execErr.Error()})
+			}
+			id64, _ := res.LastInsertId()
+			branchID = int(id64)
+		} else if err != nil {
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to inspect branches"})
 		}
-		id64, _ := res.LastInsertId()
-		branchID = int(id64)
-	} else if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to inspect branches"})
 	}
 
 	empCode := strings.ToUpper(strings.TrimSpace(req.EmployeeCode))
 	if empCode == "" {
-		empCode = "EMP001"
+		var nextID int
+		_ = tx.QueryRow("SELECT COALESCE(MAX(employee_id), 0) + 1 FROM employees").Scan(&nextID)
+		empCode = fmt.Sprintf("EMP%03d", nextID)
 	}
 	salary := req.Salary
 	if salary <= 0 {
-		salary = 95000
+		salary = 65000
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
@@ -222,21 +244,21 @@ func (h *BankHandler) SetupAdmin(c echo.Context) error {
 
 	res, err := tx.Exec(`
 		INSERT INTO employees (employee_code, branch_id, first_name, last_name, email, password_hash, role, salary, hire_date)
-		VALUES (?, ?, ?, ?, ?, ?, 'MANAGER', ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, empCode, branchID, strings.TrimSpace(req.FirstName), strings.TrimSpace(req.LastName),
-		strings.TrimSpace(req.Email), string(hash), salary, time.Now().Format("2006-01-02"))
+		strings.TrimSpace(req.Email), string(hash), role, salary, time.Now().Format("2006-01-02"))
 	if err != nil {
-		return c.JSON(http.StatusConflict, map[string]string{"error": "Failed to create admin employee: " + err.Error()})
+		return c.JSON(http.StatusConflict, map[string]string{"error": "Employee ID or email already exists"})
 	}
 
 	if err := tx.Commit(); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to save initial setup"})
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to save employee record"})
 	}
 
 	empID, _ := res.LastInsertId()
 	emp, err := h.findEmployeeByIdentifier(strconv.FormatInt(empID, 10))
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Setup created but failed to load profile"})
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Employee registered but failed to load profile"})
 	}
 
 	token, err := h.signToken(emp)
@@ -245,10 +267,42 @@ func (h *BankHandler) SetupAdmin(c echo.Context) error {
 	}
 
 	return c.JSON(http.StatusCreated, map[string]interface{}{
-		"message":  "Terminal initialized",
+		"message":  "Employee registered",
 		"token":    token,
 		"employee": emp,
 	})
+}
+
+// SetupAdmin
+func (h *BankHandler) SetupAdmin(c echo.Context) error {
+	var empCount int
+	_ = h.DB.QueryRow("SELECT COUNT(*) FROM employees").Scan(&empCount)
+	if empCount > 0 {
+		return c.JSON(http.StatusForbidden, map[string]string{"error": "Initial employee already exists. Please sign in or register."})
+	}
+
+	var req models.SetupEmployeeRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid setup payload"})
+	}
+	return h.createSelfEmployee(c, req, "MANAGER")
+}
+
+// RegisterEmployee
+func (h *BankHandler) RegisterEmployee(c echo.Context) error {
+	var empCount int
+	_ = h.DB.QueryRow("SELECT COUNT(*) FROM employees").Scan(&empCount)
+
+	var req models.SetupEmployeeRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid registration payload"})
+	}
+
+	defaultRole := "TELLER"
+	if empCount == 0 {
+		defaultRole = "MANAGER"
+	}
+	return h.createSelfEmployee(c, req, defaultRole)
 }
 
 // Login

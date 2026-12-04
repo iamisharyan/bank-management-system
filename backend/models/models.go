@@ -190,8 +190,16 @@ type LoginRequest struct {
 	Password   string `json:"password"`
 }
 
+// PublicBranch
+type PublicBranch struct {
+	BranchID   int    `json:"branch_id"`
+	BranchCode string `json:"branch_code"`
+	BranchName string `json:"branch_name"`
+}
+
 // SetupEmployeeRequest
 type SetupEmployeeRequest struct {
+	BranchID     int     `json:"branch_id"`
 	BranchCode   string  `json:"branch_code"`
 	BranchName   string  `json:"branch_name"`
 	City         string  `json:"city"`
@@ -202,6 +210,7 @@ type SetupEmployeeRequest struct {
 	LastName     string  `json:"last_name"`
 	Email        string  `json:"email"`
 	Password     string  `json:"password"`
+	Role         string  `json:"role"`
 	Salary       float64 `json:"salary"`
 }
 

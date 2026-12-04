@@ -630,7 +630,7 @@ export default function App() {
         </div>
 
         {/* Employee Operations Navigation Desks */}
-        <div className="flex gap-1.5 p-1.5 bg-zinc-900/80 border border-zinc-800 rounded-xl overflow-x-auto">
+        <div className="flex flex-wrap gap-1.5 p-1.5 bg-zinc-900/80 border border-zinc-800 rounded-xl">
           {[
             { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
             { id: 'teller', label: 'Teller Counter', icon: ArrowLeftRight },

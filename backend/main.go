@@ -87,6 +87,7 @@ func registerRoutes(e *echo.Echo, h *handlers.BankHandler) {
 	// Employee Authentication (Public)
 	e.GET("/api/auth/status", h.AuthStatus)
 	e.POST("/api/auth/setup", h.SetupAdmin)
+	e.POST("/api/auth/register", h.RegisterEmployee)
 	e.POST("/api/auth/login", h.Login)
 	e.POST("/api/auth/init-password", h.InitPassword)
 

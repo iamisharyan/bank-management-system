@@ -1,20 +1,17 @@
 import React, { useState, useEffect } from 'react'
-import { Landmark, Lock, BadgeCheck, Eye, EyeOff, ArrowRight, ShieldCheck, KeyRound } from 'lucide-react'
+import { Landmark, Lock, BadgeCheck, Eye, EyeOff, ArrowRight, ShieldCheck, KeyRound, UserPlus } from 'lucide-react'
 import { apiUrl } from '../api'
 
 export default function LoginView({ authStatus, onAuthenticated }) {
-  const [mode, setMode] = useState(authStatus?.needs_setup ? 'setup' : 'login')
+  const branches = authStatus?.branches || []
+  const [mode, setMode] = useState(authStatus?.needs_setup ? 'register' : 'login')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
     setError('')
-    if (authStatus?.needs_setup) {
-      setMode('setup')
-    } else {
-      setMode('login')
-    }
+    setMode(authStatus?.needs_setup ? 'register' : 'login')
   }, [authStatus?.needs_setup])
 
   const [loginForm, setLoginForm] = useState({
@@ -28,21 +25,27 @@ export default function LoginView({ authStatus, onAuthenticated }) {
     confirm_password: '',
   })
 
-  const [setupForm, setSetupForm] = useState({
+  const [registerForm, setRegisterForm] = useState({
+    branch_id: '',
     branch_code: 'BR001',
     branch_name: 'Main HQ Branch',
-    city: 'New York',
-    address: '100 Financial Plaza',
-    phone: '555-0100',
-    employee_code: 'EMP001',
+    employee_code: '',
     first_name: '',
     last_name: '',
     email: '',
+    role: authStatus?.needs_setup ? 'MANAGER' : 'TELLER',
     password: '',
-    salary: '95000',
+    salary: '65000',
   })
 
-  const activeMode = !authStatus?.needs_setup && mode === 'setup' ? 'login' : mode
+  useEffect(() => {
+    if (branches.length > 0) {
+      setRegisterForm((prev) => ({
+        ...prev,
+        branch_id: prev.branch_id || String(branches[0].branch_id),
+      }))
+    }
+  }, [branches.length])
 
   const handleLogin = async (e) => {
     e.preventDefault()
@@ -72,21 +75,23 @@ export default function LoginView({ authStatus, onAuthenticated }) {
     }
   }
 
-  const handleSetup = async (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault()
     setError('')
     setLoading(true)
     try {
-      const res = await fetch(apiUrl('/api/auth/setup'), {
+      const payload = {
+        ...registerForm,
+        branch_id: registerForm.branch_id ? parseInt(registerForm.branch_id, 10) : 0,
+        salary: parseFloat(registerForm.salary) || 65000,
+      }
+      const res = await fetch(apiUrl('/api/auth/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...setupForm,
-          salary: parseFloat(setupForm.salary) || 95000,
-        }),
+        body: JSON.stringify(payload),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Setup failed')
+      if (!res.ok) throw new Error(data.error || 'Registration failed')
       onAuthenticated(data.token, data.employee)
     } catch (err) {
       setError(err.message)
@@ -125,7 +130,6 @@ export default function LoginView({ authStatus, onAuthenticated }) {
   return (
     <div className="min-h-screen pt-24 pb-16 px-4 flex items-center justify-center bg-[#09090b]">
       <div className="w-full max-w-md space-y-6">
-        {/* Clean Institutional Card */}
         <div className="bg-zinc-900/70 border border-zinc-800 rounded-3xl p-7 shadow-2xl space-y-6">
           {/* Header */}
           <div className="flex items-start justify-between gap-4 border-b border-zinc-800 pb-5">
@@ -135,16 +139,18 @@ export default function LoginView({ authStatus, onAuthenticated }) {
                 <span>Employee Access Portal</span>
               </div>
               <h1 className="text-lg font-bold text-white tracking-tight">
-                {activeMode === 'setup'
-                  ? 'Initialize Admin Account'
-                  : activeMode === 'init_password'
+                {mode === 'register'
+                  ? 'Register New Employee'
+                  : mode === 'init_password'
                   ? 'Set Employee Password'
                   : 'Staff Sign In'}
               </h1>
               <p className="text-xs text-zinc-500">
-                {activeMode === 'setup'
-                  ? 'No staff records found. Create the first manager credentials to unlock the terminal.'
-                  : activeMode === 'init_password'
+                {mode === 'register'
+                  ? authStatus?.needs_setup
+                    ? 'No staff records found. Register your first employee account to unlock the terminal.'
+                    : 'Create a new employee ID and password to access the banking terminal.'
+                  : mode === 'init_password'
                   ? 'Assign an access password to your existing employee record.'
                   : 'Authenticate with your assigned Employee ID and password.'}
               </p>
@@ -154,26 +160,26 @@ export default function LoginView({ authStatus, onAuthenticated }) {
             </div>
           </div>
 
-          {/* Mode Switcher when initial setup is available */}
-          {authStatus?.needs_setup && (
+          {/* Always-visible Sign In / Register Switcher */}
+          {mode !== 'init_password' && (
             <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
               <button
                 type="button"
                 onClick={() => { setError(''); setMode('login') }}
                 className={`py-2 rounded-lg text-xs font-semibold transition-all ${
-                  activeMode === 'login' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                  mode === 'login' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 Staff Sign In
               </button>
               <button
                 type="button"
-                onClick={() => { setError(''); setMode('setup') }}
+                onClick={() => { setError(''); setMode('register') }}
                 className={`py-2 rounded-lg text-xs font-semibold transition-all ${
-                  activeMode === 'setup' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                  mode === 'register' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                Initial Setup
+                Register Employee
               </button>
             </div>
           )}
@@ -186,7 +192,7 @@ export default function LoginView({ authStatus, onAuthenticated }) {
           )}
 
           {/* LOGIN FORM */}
-          {activeMode === 'login' && (
+          {mode === 'login' && (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label className="block text-[11px] font-semibold text-zinc-400 mb-1.5 font-mono uppercase">
@@ -252,29 +258,60 @@ export default function LoginView({ authStatus, onAuthenticated }) {
             </form>
           )}
 
-          {/* INITIAL SETUP FORM (When DB has 0 employees) */}
-          {activeMode === 'setup' && (
-            <form onSubmit={handleSetup} className="space-y-3.5">
-              {authStatus?.branch_count === 0 && (
+          {/* REGISTER NEW EMPLOYEE FORM */}
+          {mode === 'register' && (
+            <form onSubmit={handleRegister} className="space-y-3.5">
+              {branches.length === 0 ? (
                 <div className="p-3 bg-zinc-950 border border-zinc-800 rounded-2xl space-y-2.5">
                   <div className="text-[10px] font-mono uppercase text-zinc-500">Primary Branch</div>
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       type="text"
                       placeholder="Code (BR001)"
-                      value={setupForm.branch_code}
-                      onChange={(e) => setSetupForm({ ...setupForm, branch_code: e.target.value })}
+                      value={registerForm.branch_code}
+                      onChange={(e) => setRegisterForm({ ...registerForm, branch_code: e.target.value })}
                       required
                       className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white font-mono min-h-[38px]"
                     />
                     <input
                       type="text"
                       placeholder="Branch Name"
-                      value={setupForm.branch_name}
-                      onChange={(e) => setSetupForm({ ...setupForm, branch_name: e.target.value })}
+                      value={registerForm.branch_name}
+                      onChange={(e) => setRegisterForm({ ...registerForm, branch_name: e.target.value })}
                       required
                       className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white min-h-[38px]"
                     />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">Branch</label>
+                    <select
+                      value={registerForm.branch_id}
+                      onChange={(e) => setRegisterForm({ ...registerForm, branch_id: e.target.value })}
+                      required
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white min-h-[40px]"
+                    >
+                      {branches.map((b) => (
+                        <option key={b.branch_id} value={b.branch_id}>
+                          {b.branch_name} ({b.branch_code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">Role</label>
+                    <select
+                      value={registerForm.role}
+                      onChange={(e) => setRegisterForm({ ...registerForm, role: e.target.value })}
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white min-h-[40px]"
+                    >
+                      <option value="TELLER">Teller</option>
+                      <option value="MANAGER">Branch Manager</option>
+                      <option value="LOAN_OFFICER">Loan Officer</option>
+                      <option value="AUDITOR">Auditor</option>
+                    </select>
                   </div>
                 </div>
               )}
@@ -284,22 +321,38 @@ export default function LoginView({ authStatus, onAuthenticated }) {
                   <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">Employee ID</label>
                   <input
                     type="text"
-                    placeholder="EMP001"
-                    value={setupForm.employee_code}
-                    onChange={(e) => setSetupForm({ ...setupForm, employee_code: e.target.value.toUpperCase() })}
-                    required
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white font-mono min-h-[40px]"
+                    placeholder="Auto (e.g. EMP001)"
+                    value={registerForm.employee_code}
+                    onChange={(e) => setRegisterForm({ ...registerForm, employee_code: e.target.value.toUpperCase() })}
+                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-zinc-600 min-h-[40px]"
                   />
                 </div>
-                <div>
-                  <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">Role</label>
-                  <input
-                    type="text"
-                    value="MANAGER"
-                    disabled
-                    className="w-full bg-zinc-950/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-400 font-mono min-h-[40px]"
-                  />
-                </div>
+                {branches.length === 0 ? (
+                  <div>
+                    <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">Role</label>
+                    <select
+                      value={registerForm.role}
+                      onChange={(e) => setRegisterForm({ ...registerForm, role: e.target.value })}
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white min-h-[40px]"
+                    >
+                      <option value="MANAGER">Branch Manager</option>
+                      <option value="TELLER">Teller</option>
+                      <option value="LOAN_OFFICER">Loan Officer</option>
+                      <option value="AUDITOR">Auditor</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">Salary ($)</label>
+                    <input
+                      type="number"
+                      min="20000"
+                      value={registerForm.salary}
+                      onChange={(e) => setRegisterForm({ ...registerForm, salary: e.target.value })}
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white font-mono min-h-[40px]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -308,8 +361,8 @@ export default function LoginView({ authStatus, onAuthenticated }) {
                   <input
                     type="text"
                     placeholder="Alex"
-                    value={setupForm.first_name}
-                    onChange={(e) => setSetupForm({ ...setupForm, first_name: e.target.value })}
+                    value={registerForm.first_name}
+                    onChange={(e) => setRegisterForm({ ...registerForm, first_name: e.target.value })}
                     required
                     className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white min-h-[40px]"
                   />
@@ -319,8 +372,8 @@ export default function LoginView({ authStatus, onAuthenticated }) {
                   <input
                     type="text"
                     placeholder="Morgan"
-                    value={setupForm.last_name}
-                    onChange={(e) => setSetupForm({ ...setupForm, last_name: e.target.value })}
+                    value={registerForm.last_name}
+                    onChange={(e) => setRegisterForm({ ...registerForm, last_name: e.target.value })}
                     required
                     className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white min-h-[40px]"
                   />
@@ -332,8 +385,8 @@ export default function LoginView({ authStatus, onAuthenticated }) {
                 <input
                   type="email"
                   placeholder="alex.morgan@demobank.internal"
-                  value={setupForm.email}
-                  onChange={(e) => setSetupForm({ ...setupForm, email: e.target.value })}
+                  value={registerForm.email}
+                  onChange={(e) => setRegisterForm({ ...registerForm, email: e.target.value })}
                   required
                   className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white min-h-[40px]"
                 />
@@ -346,8 +399,8 @@ export default function LoginView({ authStatus, onAuthenticated }) {
                     type={showPassword ? 'text' : 'password'}
                     placeholder="Minimum 4 characters"
                     minLength={4}
-                    value={setupForm.password}
-                    onChange={(e) => setSetupForm({ ...setupForm, password: e.target.value })}
+                    value={registerForm.password}
+                    onChange={(e) => setRegisterForm({ ...registerForm, password: e.target.value })}
                     required
                     className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 pr-10 py-2 text-xs text-white min-h-[40px]"
                   />
@@ -364,23 +417,16 @@ export default function LoginView({ authStatus, onAuthenticated }) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full mt-2 py-3 bg-white text-black font-bold text-xs rounded-xl hover:bg-zinc-200 disabled:opacity-50 transition-all min-h-[44px]"
+                className="w-full mt-2 py-3 bg-white text-black font-bold text-xs rounded-xl hover:bg-zinc-200 disabled:opacity-50 transition-all flex items-center justify-center gap-2 min-h-[44px]"
               >
-                {loading ? 'Creating Credentials...' : 'Initialize & Enter Dashboard'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => { setError(''); setMode('login') }}
-                className="w-full py-2 text-[11px] font-mono text-zinc-400 hover:text-white transition-colors"
-              >
-                Already have an Employee ID? Sign In &rarr;
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>{loading ? 'Registering Employee...' : 'Register Employee & Sign In'}</span>
               </button>
             </form>
           )}
 
           {/* LEGACY PASSWORD INIT FORM */}
-          {activeMode === 'init_password' && (
+          {mode === 'init_password' && (
             <form onSubmit={handleInitPassword} className="space-y-3.5">
               <div>
                 <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">Employee ID</label>
@@ -438,7 +484,6 @@ export default function LoginView({ authStatus, onAuthenticated }) {
           )}
         </div>
 
-        {/* Footer note */}
         <div className="text-center text-[11px] font-mono text-zinc-600">
           Demo Bank &bull; Encrypted Employee Session Control
         </div>
