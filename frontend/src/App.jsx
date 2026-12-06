@@ -15,12 +15,12 @@ import {
   Search,
   Briefcase,
   ChevronUp,
-  LayoutDashboard,
   LogOut,
-  BadgeCheck,
+  Menu,
 } from 'lucide-react'
 import LoginView from './components/LoginView'
 import DashboardOverview from './components/DashboardOverview'
+import Sidebar, { DESK_META } from './components/Sidebar'
 import { apiUrl } from './api'
 
 const TOKEN_STORAGE_KEY = 'demobank_employee_token'
@@ -36,6 +36,7 @@ export default function App() {
 
   // Active Desk/Tab for Employee Operations
   const [activeTab, setActiveTab] = useState('dashboard')
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
   // Redesigned Dynamic Island state (shows ONLY bank name by default)
   const [islandOpen, setIslandOpen] = useState(false)
@@ -440,11 +441,16 @@ export default function App() {
     )
   }
 
+  const isAuthenticated = Boolean(token && activeOperator)
+  const currentDesk = DESK_META[activeTab] || DESK_META.dashboard
+
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-300 font-sans selection:bg-white selection:text-black antialiased pb-20">
+    <div className="min-h-screen bg-[#09090b] text-zinc-300 font-sans selection:bg-white selection:text-black antialiased">
 
       {/* 2. REDESIGNED DYNAMIC ISLAND (SHOWS ONLY "Demo Bank" BY DEFAULT) */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50">
+      <div className={`fixed top-4 -translate-x-1/2 z-40 transition-all ${
+        isAuthenticated ? 'left-1/2 lg:left-[calc(50%+8rem)]' : 'left-1/2'
+      }`}>
         <div
           onClick={() => setIslandOpen(!islandOpen)}
           className={`bg-zinc-900/95 border border-zinc-700/80 backdrop-blur-2xl shadow-2xl transition-all duration-300 ease-out cursor-pointer select-none text-white ${
@@ -550,115 +556,52 @@ export default function App() {
         </div>
       </div>
 
-      {/* 3. AUTHENTICATION GATE OR EMPLOYEE TERMINAL */}
-      {!token || !activeOperator ? (
+      {/* 3. AUTHENTICATION GATE OR SIDEBAR EMPLOYEE TERMINAL */}
+      {!isAuthenticated ? (
         <LoginView authStatus={authStatus} onAuthenticated={handleAuthenticated} />
       ) : (
-      <div className="pt-20 max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
+      <div className="min-h-screen">
+        <Sidebar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          activeOperator={activeOperator}
+          syncing={syncing}
+          onSync={() => loadAllData()}
+          onLogout={handleLogout}
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+        />
 
-        {/* Employee Session Bar */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 p-4 bg-zinc-900/70 border border-zinc-800 rounded-2xl">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-zinc-800 border border-zinc-700 rounded-xl flex items-center justify-center text-white">
-              <Briefcase className="w-4 h-4 text-white" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-bold text-white uppercase tracking-wider font-mono">
-                  Employee Terminal
-                </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded bg-white text-black font-bold">
-                  <BadgeCheck className="w-3 h-3" />
-                  {activeOperator.employee_code}
-                </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-300">
-                  {activeOperator.role}
-                </span>
+        <main className="lg:pl-64 pt-20 pb-16">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            {/* Compact Contextual Desk Header */}
+            <div className="flex items-center justify-between gap-4 pb-4 border-b border-zinc-800/80">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  onClick={() => setMobileSidebarOpen(true)}
+                  className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white lg:hidden"
+                  aria-label="Open navigation sidebar"
+                >
+                  <Menu className="w-4 h-4" />
+                </button>
+                <div className="min-w-0">
+                  <h1 className="text-base sm:text-lg font-bold text-white tracking-tight truncate">
+                    {currentDesk.title}
+                  </h1>
+                  <p className="text-xs text-zinc-500 truncate">
+                    {currentDesk.subtitle}
+                  </p>
+                </div>
               </div>
-              <div className="text-xs text-zinc-400 mt-0.5">
-                Signed in as <strong className="text-white font-medium">{operatorName}</strong> &bull; {activeOperator.branch_name || 'Main Branch'}
-              </div>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-2 self-stretch sm:self-auto">
-            <button
-              onClick={() => loadAllData()}
-              className="flex items-center gap-1.5 px-3 py-2 bg-zinc-950 border border-zinc-800 hover:border-zinc-600 rounded-xl text-xs text-zinc-300 hover:text-white transition-colors min-h-[38px]"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              <span>Sync</span>
-            </button>
-            <button
-              onClick={handleLogout}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white text-black hover:bg-zinc-200 rounded-xl text-xs font-bold transition-colors min-h-[38px]"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Live Bank Metrics Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-3.5">
-            <div className="text-[11px] font-medium text-zinc-500">Vault Total</div>
-            <div className="mt-1 font-mono text-lg font-bold text-white tracking-tight">
-              ${Number(stats.total_deposits).toLocaleString(undefined, { minimumFractionDigits: 0 })}
-            </div>
-          </div>
-          <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-3.5">
-            <div className="text-[11px] font-medium text-zinc-500">Accounts</div>
-            <div className="mt-1 font-mono text-lg font-bold text-white">{stats.total_accounts}</div>
-          </div>
-          <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-3.5">
-            <div className="text-[11px] font-medium text-zinc-500">Clients</div>
-            <div className="mt-1 font-mono text-lg font-bold text-white">{stats.total_customers}</div>
-          </div>
-          <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-3.5">
-            <div className="text-[11px] font-medium text-zinc-500">Active Loans</div>
-            <div className="mt-1 font-mono text-lg font-bold text-white">{stats.total_loans}</div>
-          </div>
-          <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-3.5">
-            <div className="text-[11px] font-medium text-zinc-500">Branches</div>
-            <div className="mt-1 font-mono text-lg font-bold text-white">{stats.total_branches}</div>
-          </div>
-          <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-3.5">
-            <div className="text-[11px] font-medium text-zinc-500">Personnel</div>
-            <div className="mt-1 font-mono text-lg font-bold text-white">{stats.total_employees}</div>
-          </div>
-        </div>
-
-        {/* Employee Operations Navigation Desks */}
-        <div className="flex flex-wrap gap-1.5 p-1.5 bg-zinc-900/80 border border-zinc-800 rounded-xl">
-          {[
-            { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-            { id: 'teller', label: 'Teller Counter', icon: ArrowLeftRight },
-            { id: 'accounts', label: 'Account Desk', icon: Wallet },
-            { id: 'customers', label: 'Customer KYC', icon: Users },
-            { id: 'ledger', label: 'Audit Ledger', icon: ReceiptText },
-            { id: 'loans', label: 'Loan Underwriting', icon: Landmark },
-            { id: 'cards', label: 'Card Issuance', icon: CreditCard },
-            { id: 'branches', label: 'Branch & Staff', icon: Building2 },
-          ].map(desk => {
-            const Icon = desk.icon
-            const isActive = activeTab === desk.id
-            return (
               <button
-                key={desk.id}
-                onClick={() => setActiveTab(desk.id)}
-                className={`flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all min-h-[40px] ${
-                  isActive
-                    ? 'bg-white text-black font-semibold shadow-sm'
-                    : 'text-zinc-400 hover:text-white hover:bg-zinc-800/60'
-                }`}
+                onClick={() => loadAllData()}
+                className="flex items-center gap-1.5 px-3 py-2 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded-xl text-xs text-zinc-300 hover:text-white transition-colors shrink-0"
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{desk.label}</span>
+                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Refresh</span>
               </button>
-            )
-          })}
-        </div>
+            </div>
 
         {/* DESK 0: DASHBOARD OVERVIEW */}
         {activeTab === 'dashboard' && (
@@ -1711,6 +1654,8 @@ export default function App() {
           </div>
         )}
 
+          </div>
+        </main>
       </div>
       )}
     </div>
